@@ -28,7 +28,7 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
     // reserved storage slots for base contract upgrade in future
     uint[50] private __gap;
 
-    IDASigners public constant DA_SIGNERS = IDASigners(0x0000000000000000000000000000000000001000);
+    IDASigners public constant DA_SIGNERS = IDASigners(0x0888000000000000000000000000000000000003);
     uint public constant SLICE_NUMERATOR = 2;
     uint public constant SLICE_DENOMINATOR = 3;
     bytes32 public constant PARAMS_ADMIN_ROLE = keccak256("PARAMS_ADMIN_ROLE");

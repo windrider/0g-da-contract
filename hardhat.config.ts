@@ -54,7 +54,8 @@ const config: HardhatUserConfig = {
         },
         zg: {
             ...userConfig,
-            url: "http://0.0.0.0:8545",
+            url: "http://127.0.0.1:8545",
+            timeout: 120000, // Increase timeout for Conflux confirmation
         },
     },
     namedAccounts: {
