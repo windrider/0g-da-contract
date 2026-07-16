@@ -28,7 +28,7 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
     // reserved storage slots for base contract upgrade in future
     uint[50] private __gap;
 
-    IDASigners public constant DA_SIGNERS = IDASigners(0x0888000000000000000000000000000000000003);
+    IDASigners public daSigners;
     uint public constant SLICE_NUMERATOR = 2;
     uint public constant SLICE_DENOMINATOR = 3;
     bytes32 public constant PARAMS_ADMIN_ROLE = keccak256("PARAMS_ADMIN_ROLE");
@@ -64,12 +64,15 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
     address public treasury;
 
     // initialize
-    function initialize() external onlyInitializeOnce {
+    function initialize(address daSigners_) external onlyInitializeOnce {
+        require(daSigners_ != address(0), "DAEntrance: zero signers");
+        daSigners = IDASigners(daSigners_);
+
         _grantRole(DEFAULT_ADMIN_ROLE, _msgSender());
         _grantRole(PARAMS_ADMIN_ROLE, _msgSender());
 
-        currentEpoch = DA_SIGNERS.epochNumber();
-        samplePeriod = 30;
+        currentEpoch = daSigners.epochNumber();
+        samplePeriod = 10;
         nextSampleHeight = (block.number / samplePeriod + 1) * samplePeriod;
         podasTarget = MAX_PODAS_TARGET;
 
@@ -90,7 +93,7 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
     }
 
     function _syncEpoch() internal {
-        uint epoch = DA_SIGNERS.epochNumber();
+        uint epoch = daSigners.epochNumber();
         if (currentEpoch == epoch) {
             return;
         }
@@ -100,6 +103,8 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
     }
 
     function _updateSampleRound() internal {
+        _realignSampleScheduleIfStale();
+
         if (block.number < nextSampleHeight) {
             return;
         }
@@ -116,6 +121,19 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
         roundSubmissions = 0;
 
         emit NewSampleRound(sampleRound, sampleHeight, currentSampleSeed, podasTarget);
+    }
+
+    /// @dev EVM blockhash is only available for the latest 256 blocks. When dev chain
+    ///      runs ahead without sync(), nextSampleHeight falls too far behind and
+    ///      blockhash(nextSampleHeight - 1) returns zero. Realign to the next period
+    ///      boundary near the current head so the next round gets a valid seed.
+    function _realignSampleScheduleIfStale() internal {
+        if (samplePeriod == 0) {
+            return;
+        }
+        if (block.number >= nextSampleHeight && block.number > nextSampleHeight + 255) {
+            nextSampleHeight = (block.number / samplePeriod + 1) * samplePeriod;
+        }
     }
 
     function _updateRewardOnNewEpoch() internal {
@@ -167,10 +185,12 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
     function submitOriginalData(bytes32[] memory _dataRoots) external payable {
         sync();
 
+        daSigners.ensureCurrentEpoch();
+
         require(msg.value >= _dataRoots.length * blobPrice, "Not enough da blob fee");
         currentEpochReward += msg.value;
 
-        uint quorumCount = DA_SIGNERS.quorumCount(currentEpoch);
+        uint quorumCount = daSigners.quorumCount(currentEpoch);
         require(quorumCount > 0, "DAEntrance: No DA Signers");
         _quorumIndex = (_quorumIndex + 1) % quorumCount;
 
@@ -189,7 +209,7 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
             }
 
             // verify signature
-            (BN254.G1Point memory aggPkG1, uint total, uint hit) = DA_SIGNERS.getAggPkG1(
+            (BN254.G1Point memory aggPkG1, uint total, uint hit) = daSigners.getAggPkG1(
                 _submissions[i].epoch,
                 _submissions[i].quorumId,
                 _submissions[i].quorumBitmap
@@ -224,7 +244,7 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
 
         rep.verify();
 
-        address beneficiary = DA_SIGNERS.getQuorumRow(rep.epoch, rep.quorumId, rep.lineIndex);
+        address beneficiary = daSigners.getQuorumRow(rep.epoch, rep.quorumId, rep.lineIndex);
         roundSubmissions += 1;
 
         uint reward = activedReward / rewardRatio;
@@ -312,14 +332,6 @@ contract DAEntrance is IDAEntrance, IDASample, PullPayment, ZgInitializable, Acc
     function setSingleDonation(uint _singleDonation) external onlyRole(PARAMS_ADMIN_ROLE) {
         sync();
         singleDonation = _singleDonation;
-    }
-
-    function setSamplePeriod(uint64 samplePeriod_) external onlyRole(PARAMS_ADMIN_ROLE) {
-        sync();
-        samplePeriod = samplePeriod_;
-        if (sampleRound == 0) {
-            nextSampleHeight = (block.number / samplePeriod + 1) * samplePeriod;
-        }
     }
 
     function setBlobPrice(uint _blobPrice) external onlyRole(PARAMS_ADMIN_ROLE) {

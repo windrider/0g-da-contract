@@ -16,6 +16,7 @@ dotenv.config();
 const { NODE_URL, DEPLOYER_KEY, ETHERSCAN_API_KEY } = process.env;
 
 import "./src/tasks/example";
+import "./src/tasks/upgrade";
 
 // 0xa223d305bc8147a75761f7f72f983e5eef867bd4
 const DEFAULT_DEPLOYER = "02c3357d2ae0a59e18f62ab69093cc22eac1a25c9f78af7f78650939ecda5f62";
@@ -55,6 +56,7 @@ const config: HardhatUserConfig = {
         zg: {
             ...userConfig,
             url: "http://127.0.0.1:8545",
+            chainId: 10,
             timeout: 120000, // Increase timeout for Conflux confirmation
         },
     },

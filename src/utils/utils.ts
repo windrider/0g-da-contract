@@ -95,6 +95,7 @@ class ContractMeta<T> {
 }
 
 export const CONTRACTS = {
+    DASigners: new ContractMeta(Factories.DASigners__factory),
     DAEntrance: new ContractMeta(Factories.DAEntrance__factory),
 } as const;
 

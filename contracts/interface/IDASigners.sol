@@ -20,6 +20,13 @@ interface IDASigners {
     /*=== function ===*/
     function epochNumber() external view returns (uint);
 
+    function lastFinalizedEpoch() external view returns (uint);
+
+    /// @dev Cheap guard for blob submission; reverts if the clock epoch has no quorum yet.
+    function ensureCurrentEpoch() external view;
+
+    function finalizeEpoch() external;
+
     function quorumCount(uint _epoch) external view returns (uint);
 
     function isSigner(address _account) external view returns (bool);
